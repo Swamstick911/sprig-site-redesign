@@ -1,0 +1,499 @@
+---
+// Redesign prototype, Direction A: "Evolved Arcade"
+// Self contained, no SSR data dependencies, so it can be iterated on freely.
+// Reuses Sprig's real assets and tokens (Billy font, gold + navy, pixel buttons).
+
+const specs = [
+	{ icon: 'sprites', title: '16x16 sprites, 16 colors', blurb: 'Tight pixel grids force clever art. Constraints are the fun part.' },
+	{ icon: 'sound', title: '5 channels, 4 waveforms', blurb: 'Chiptune leads, bass, and blips. Score your game by hand.' },
+	{ icon: 'display', title: '160x128 color LCD', blurb: 'A real screen in your hands. What you draw is what you hold.' },
+	{ icon: 'controls', title: '8 buttons, dual D-pads', blurb: 'Two players, one couch. Built for the games you grew up on.' },
+	{ icon: 'processor', title: 'RP2040, 2 core 133 MHz', blurb: 'The same chip as a Pi Pico. Hackable down to the metal.' },
+	{ icon: 'battery', title: '30 hours on 2 AAAs', blurb: 'Pocketable, no charging cable. Play on the bus, build at lunch.' },
+];
+
+// Real community thumbnails shipped in /public as `${name}.json`.
+const games = [
+	{ slug: 'flappysprig', name: 'Flappy Sprig' },
+	{ slug: 'Sprig Invaders', name: 'Sprig Invaders' },
+	{ slug: 'Sprig-Dino', name: 'Sprig Dino' },
+	{ slug: 'sprigle', name: 'Sprigle' },
+];
+---
+
+<html lang="en">
+<head>
+	<meta charset="utf-8" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<title>Sprig (alternate)</title>
+	<style is:global>
+		@font-face { font-family: 'Billy'; src: url('/fonts/Billy-Regular.otf'); font-weight: 400; }
+		@font-face { font-family: 'Billy'; src: url('/fonts/Billy-Light.otf'); font-weight: 300; }
+		@font-face { font-family: 'Billy'; src: url('/fonts/Billy-Bold.otf'); font-weight: 700; }
+
+		:root {
+			--navy: #0a0a16;
+			--navy-2: #11111f;
+			--panel: #161427;
+			--gold: #ffc225;
+			--gold-soft: #ffd96a;
+			--green: #45d18a;
+			--green-deep: #136853;
+			--ink: #f4f1ff;
+			--muted: #9a98b8;
+			--line: #2a2740;
+		}
+
+		* { margin: 0; box-sizing: border-box; }
+		html { scroll-behavior: smooth; }
+		body {
+			background: var(--navy);
+			color: var(--ink);
+			font-family: 'Inter', system-ui, sans-serif;
+			line-height: 1.55;
+			overflow-x: hidden;
+		}
+		h1, h2, h3 { font-family: 'Billy', monospace; font-weight: 400; line-height: 1.05; }
+		a { color: inherit; text-decoration: none; }
+		img { display: block; }
+
+		/* Pixel beveled button, faithful to Sprig's own .btn */
+		.btn {
+			font-family: 'Billy', monospace;
+			font-size: 1.25rem;
+			display: inline-flex;
+			align-items: center;
+			gap: .4em;
+			padding: 10px 18px;
+			color: #212529;
+			background: #f8cf01;
+			position: relative;
+			border: 4px solid transparent;
+			border-image-slice: 2;
+			border-image-width: 2;
+			border-image-outset: 2;
+			border-image-source: url('data:image/svg+xml;utf8,<?xml version="1.0" encoding="UTF-8" ?><svg version="1.1" width="5" height="5" xmlns="http://www.w3.org/2000/svg"><path d="M2 1 h1 v1 h-1 z M1 2 h1 v1 h-1 z M3 2 h1 v1 h-1 z M2 3 h1 v1 h-1 z" fill="rgb(33,37,41)" /></svg>');
+			cursor: pointer;
+			user-select: none;
+			transition: transform .12s ease;
+		}
+		.btn::after {
+			content: '';
+			position: absolute; inset: -4px;
+			box-shadow: inset 4px 4px #fbf7b1, inset -4px -4px #e59400;
+		}
+		.btn:hover { transform: scale(1.05); background: #f2c409; }
+		.btn:hover::after { box-shadow: inset 4px 4px rgba(251,247,177,.6), inset -6px -6px #e59400; }
+		.btn.ghost {
+			background: #1c1a30; color: var(--ink);
+			border-image-source: url('data:image/svg+xml;utf8,<?xml version="1.0" encoding="UTF-8" ?><svg version="1.1" width="5" height="5" xmlns="http://www.w3.org/2000/svg"><path d="M2 1 h1 v1 h-1 z M1 2 h1 v1 h-1 z M3 2 h1 v1 h-1 z M2 3 h1 v1 h-1 z" fill="rgb(69,209,138)" /></svg>');
+		}
+		.btn.ghost::after { box-shadow: inset 4px 4px #2a2740, inset -4px -4px #0a0a16; }
+		.btn.ghost:hover { background: #232037; }
+
+		.wrap { width: 100%; max-width: 1180px; margin: 0 auto; padding: 0 22px; }
+		.eyebrow {
+			font-family: 'Billy', monospace; color: var(--gold);
+			letter-spacing: .14em; text-transform: uppercase; font-size: .82rem;
+		}
+
+		/* Top bar */
+		.topbar {
+			position: sticky; top: 0; z-index: 50;
+			display: flex; align-items: center; justify-content: space-between;
+			padding: 14px 22px;
+			background: rgba(10,10,22,.72);
+			backdrop-filter: blur(10px);
+			border-bottom: 1px solid var(--line);
+		}
+		.topbar .brand { font-family: 'Billy', monospace; color: var(--gold); font-size: 1.5rem; }
+		.topbar nav { display: flex; gap: 22px; align-items: center; }
+		.topbar nav a { color: var(--muted); font-weight: 500; font-size: .95rem; }
+		.topbar nav a:hover { color: var(--ink); }
+		@media (max-width: 720px) { .topbar nav a.hide-sm { display: none; } }
+
+		/* Hero */
+		.hero {
+			position: relative;
+			padding: 70px 0 90px;
+			background:
+				radial-gradient(1200px 520px at 50% -8%, rgba(69,209,138,.18), transparent 60%),
+				radial-gradient(900px 500px at 80% 10%, rgba(255,194,37,.12), transparent 60%),
+				var(--navy);
+			overflow: hidden;
+		}
+		.hero::before {
+			content: ''; position: absolute; inset: 0; pointer-events: none;
+			background-image: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px);
+			mix-blend-mode: overlay; opacity: .5;
+		}
+		.hero-grid {
+			position: relative; display: grid; grid-template-columns: 1.05fr .95fr;
+			gap: 40px; align-items: center;
+		}
+		@media (max-width: 900px) { .hero-grid { grid-template-columns: 1fr; text-align: center; } }
+		.hero h1 { font-size: clamp(2.6rem, 6vw, 4.4rem); }
+		.hero h1 .grad {
+			background: linear-gradient(180deg, var(--gold-soft), var(--gold));
+			-webkit-background-clip: text; background-clip: text; color: transparent;
+		}
+		.hero p.lead { color: var(--muted); font-size: 1.18rem; max-width: 30ch; margin: 18px 0 26px; }
+		@media (max-width: 900px) { .hero p.lead { margin-inline: auto; } }
+		.hero .cta { display: flex; gap: 14px; flex-wrap: wrap; }
+		@media (max-width: 900px) { .hero .cta { justify-content: center; } }
+
+		/* Real device in a neon spotlight */
+		.stage3d {
+			position: relative; justify-self: center;
+			width: min(460px, 90vw); aspect-ratio: 1 / 1; touch-action: none; cursor: grab;
+		}
+		.stage3d:active { cursor: grabbing; }
+		.stage3d .glow {
+			position: absolute; inset: 0; z-index: 3; pointer-events: none; mix-blend-mode: screen;
+			background: radial-gradient(closest-side, rgba(69,209,138,.45), rgba(255,194,37,.14) 52%, transparent 70%);
+			filter: blur(6px); animation: pulse 3.6s ease-in-out infinite;
+		}
+		@keyframes pulse { 0%,100% { opacity:.55; transform: scale(.97);} 50% { opacity:.9; transform: scale(1.03);} }
+		.stage3d .floor {
+			position: absolute; left: 14%; right: 14%; bottom: 10%; height: 16%; z-index: 3; pointer-events: none; mix-blend-mode: screen;
+			background: radial-gradient(closest-side, rgba(69,209,138,.4), transparent 72%); filter: blur(9px);
+		}
+		.stage3d canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; display: block; z-index: 2; }
+		.live-tag {
+			position: absolute; z-index: 3; top: 10%; left: 2%;
+			font-family: 'Billy', monospace; font-size: .8rem; color: var(--navy);
+			background: var(--green); padding: 3px 9px; transform: rotate(-6deg);
+			box-shadow: 3px 3px 0 #0b3d2a; pointer-events: none;
+		}
+		.live-tag b { display: inline-block; width: 8px; height: 8px; background: var(--navy); border-radius: 50%; margin-right: 5px; animation: blink 1.1s steps(1) infinite; }
+		@keyframes blink { 50% { opacity: 0; } }
+
+		.marquee {
+			margin-top: 26px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+			background: var(--navy-2); overflow: hidden; white-space: nowrap;
+		}
+		.marquee div { display: inline-block; padding: 10px 0; animation: slide 26s linear infinite; }
+		.marquee span { font-family: 'Billy', monospace; color: var(--muted); margin: 0 26px; }
+		.marquee span .dot { color: var(--gold); }
+		@keyframes slide { from { transform: translateX(0);} to { transform: translateX(-50%);} }
+
+		section { padding: 84px 0; }
+		.section-head { max-width: 640px; margin-bottom: 38px; }
+		.section-head h2 { font-size: clamp(2rem, 4vw, 2.9rem); margin-top: 8px; }
+		.section-head p { color: var(--muted); margin-top: 12px; font-size: 1.08rem; }
+
+		/* Specs as cartridges */
+		.cart-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+		@media (max-width: 900px) { .cart-grid { grid-template-columns: 1fr 1fr; } }
+		@media (max-width: 560px) { .cart-grid { grid-template-columns: 1fr; } }
+		.cart {
+			position: relative; background: var(--panel); border: 1px solid var(--line);
+			padding: 22px; overflow: hidden; transition: transform .15s ease, border-color .15s ease;
+		}
+		.cart::before {
+			content: ''; position: absolute; top: 0; left: 0; right: 0; height: 4px;
+			background: repeating-linear-gradient(90deg, var(--gold) 0 10px, transparent 10px 16px);
+			opacity: .65;
+		}
+		.cart:hover { transform: translateY(-4px); border-color: var(--green-deep); }
+		.cart img { width: 44px; height: 44px; image-rendering: pixelated; margin-bottom: 14px; }
+		.cart h3 { font-size: 1.18rem; color: var(--gold-soft); }
+		.cart p { color: var(--muted); margin-top: 8px; font-size: .98rem; }
+
+		/* Earn a console */
+		.earn { background: linear-gradient(180deg, var(--navy), var(--navy-2)); }
+		.steps { display: grid; grid-template-columns: repeat(3,1fr); gap: 16px; counter-reset: s; }
+		@media (max-width: 760px) { .steps { grid-template-columns: 1fr; } }
+		.step { background: var(--panel); border: 1px solid var(--line); padding: 26px; position: relative; }
+		.step .n {
+			font-family: 'Billy', monospace; font-size: 3.4rem; color: var(--green);
+			line-height: 1; display: block; margin-bottom: 10px;
+		}
+		.step h3 { font-size: 1.3rem; }
+		.step p { color: var(--muted); margin-top: 8px; }
+
+		/* Games */
+		.game-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 16px; }
+		@media (max-width: 900px) { .game-grid { grid-template-columns: 1fr 1fr; } }
+		@media (max-width: 520px) { .game-grid { grid-template-columns: 1fr; } }
+		.cab {
+			background: var(--panel); border: 1px solid var(--line); padding: 12px;
+			transition: transform .15s ease, box-shadow .15s ease;
+		}
+		.cab:hover { transform: translateY(-5px); box-shadow: 0 16px 30px rgba(0,0,0,.45); border-color: var(--gold); }
+		.cab .thumb {
+			aspect-ratio: 5/4; background: #0c1410 center/cover;
+			image-rendering: pixelated; border: 1px solid #000;
+			display: grid; place-items: center; color: #2f6b4f; font-family: 'Billy', monospace;
+		}
+		.cab .meta { padding: 12px 6px 4px; }
+		.cab .meta h3 { font-size: 1.05rem; }
+		.cab .meta span { color: var(--muted); font-size: .9rem; }
+
+		.cta-band {
+			text-align: center;
+			background:
+				radial-gradient(700px 300px at 50% 120%, rgba(255,194,37,.18), transparent 60%),
+				var(--navy-2);
+			border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+		}
+		.cta-band h2 { font-size: clamp(2.2rem, 5vw, 3.4rem); }
+		.cta-band p { color: var(--muted); margin: 14px auto 26px; max-width: 46ch; }
+
+		footer { padding: 40px 0; color: var(--muted); font-size: .9rem; border-top: 1px solid var(--line); }
+		footer .wrap { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+	</style>
+</head>
+<body>
+	<header class="topbar">
+		<a class="brand" href="/">sprig</a>
+		<nav>
+			<a class="hide-sm" href="#specs">The console</a>
+			<a class="hide-sm" href="#earn">Get one free</a>
+			<a class="hide-sm" href="#games">Gallery</a>
+			<a class="btn ghost" href="/editor" style="font-size:1rem; padding:6px 14px;">Open editor</a>
+		</nav>
+	</header>
+
+	<!-- HERO -->
+	<section class="hero">
+		<div class="wrap hero-grid">
+			<div class="hero-copy">
+				<span class="eyebrow">A fantasy console, turned real</span>
+				<h1>Every player <br />is a <span class="grad">creator</span>.</h1>
+				<p class="lead">Write a game in JavaScript, watch it run, and we mail you a real handheld console to play it on. Free, for teenagers.</p>
+				<div class="cta">
+					<a class="btn" href="/editor">Make a game &raquo;</a>
+					<a class="btn ghost" href="#games">Play one first &raquo;</a>
+				</div>
+			</div>
+
+			<div class="stage3d" id="stage3d">
+				<div class="glow"></div>
+				<div class="floor"></div>
+				<span class="live-tag"><b></b>DRAG TO SPIN</span>
+				<canvas id="model3d"></canvas>
+			</div>
+		</div>
+	</section>
+
+	<div class="marquee">
+		<div>
+			<span><span class="dot">&#9670;</span> 800+ community games</span>
+			<span><span class="dot">&#9670;</span> open source hardware</span>
+			<span><span class="dot">&#9670;</span> built by teenagers</span>
+			<span><span class="dot">&#9670;</span> ships worldwide</span>
+			<span><span class="dot">&#9670;</span> 800+ community games</span>
+			<span><span class="dot">&#9670;</span> open source hardware</span>
+			<span><span class="dot">&#9670;</span> built by teenagers</span>
+			<span><span class="dot">&#9670;</span> ships worldwide</span>
+		</div>
+	</div>
+
+	<!-- SPECS -->
+	<section id="specs">
+		<div class="wrap">
+			<div class="section-head">
+				<span class="eyebrow">What you get to play with</span>
+				<h2>Small machine. Big constraints. That is the point.</h2>
+				<p>Every limit below is a creative prompt. The best Sprig games turn these numbers into a feeling.</p>
+			</div>
+			<div class="cart-grid">
+				{specs.map((s) => (
+					<article class="cart">
+						<img src={`/icons/${s.icon}.png`} alt="" />
+						<h3>{s.title}</h3>
+						<p>{s.blurb}</p>
+					</article>
+				))}
+			</div>
+		</div>
+	</section>
+
+	<!-- EARN -->
+	<section id="earn" class="earn">
+		<div class="wrap">
+			<div class="section-head">
+				<span class="eyebrow">You ship a game, we ship you hardware</span>
+				<h2>How to earn a Sprig</h2>
+			</div>
+			<div class="steps">
+				<div class="step">
+					<span class="n">1</span>
+					<h3>Build a game</h3>
+					<p>Open the in-browser editor and make something with the Sprig engine. No setup, no install.</p>
+				</div>
+				<div class="step">
+					<span class="n">2</span>
+					<h3>Share it in the gallery</h3>
+					<p>Submit your game to the community gallery for other teenagers to play.</p>
+				</div>
+				<div class="step">
+					<span class="n">3</span>
+					<h3>Get a console mailed to you</h3>
+					<p>We send you a real Sprig device, free, so you can hold the thing you made.</p>
+				</div>
+			</div>
+		</div>
+	</section>
+
+	<!-- GAMES -->
+	<section id="games">
+		<div class="wrap">
+			<div class="section-head">
+				<span class="eyebrow">Made by people your age</span>
+				<h2>Fresh from the gallery</h2>
+				<p>Real submissions from the community. Pick one up and press start.</p>
+			</div>
+			<div class="game-grid">
+				{games.map((g) => (
+					<a class="cab" href="/gallery">
+						<div class="thumb" data-thumb={g.slug}>PLAY</div>
+						<div class="meta">
+							<h3>{g.name}</h3>
+							<span>community game</span>
+						</div>
+					</a>
+				))}
+			</div>
+		</div>
+	</section>
+
+	<!-- CTA -->
+	<section class="cta-band">
+		<div class="wrap">
+			<h2>Your first game is one tab away.</h2>
+			<p>You do not need experience. You need an idea and twenty minutes. Start now and surprise yourself.</p>
+			<a class="btn" href="/editor">Open the editor &raquo;</a>
+		</div>
+	</section>
+
+	<footer>
+		<div class="wrap">
+			<span>Sprig is a project of Hack Club, a nonprofit network of teenage makers.</span>
+			<span>Prototype A, Evolved Arcade</span>
+		</div>
+	</footer>
+
+	<!-- load real community thumbnails, same decode as Sprig's gallery -->
+	<script is:inline>
+		(function () {
+			function decodeRaw(j) {
+				var s = atob(j.data), l = s.length, buf = new Uint8ClampedArray(l);
+				for (var i = 0; i < l; i++) buf[i] = s.charCodeAt(i);
+				var img = new ImageData(buf, j.width);
+				var c = document.createElement('canvas'); c.width = j.width; c.height = j.height;
+				c.getContext('2d').putImageData(img, 0, 0);
+				return c.toDataURL();
+			}
+			document.querySelectorAll('[data-thumb]').forEach(function (el) {
+				var slug = el.getAttribute('data-thumb');
+				fetch('/games/' + encodeURIComponent(slug) + '.json').then(function (r) {
+					if (!r.ok) throw 0; return r.json();
+				}).then(function (j) {
+					var url = j.kind === 'png' ? 'data:image/png;base64,' + j.data : decodeRaw(j);
+					el.style.backgroundImage = 'url(' + url + ')';
+					el.style.backgroundSize = 'cover';
+					el.style.imageRendering = 'pixelated';
+					el.textContent = '';
+				}).catch(function () {});
+			});
+		})();
+	</script>
+
+	<!-- real Sprig model, free spinning in a neon spotlight -->
+	<script>
+		import * as THREE from 'three';
+		import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+		import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+		import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+		const stage = document.getElementById('stage3d');
+		const canvas = document.getElementById('model3d');
+
+		let glOk = false;
+		try { glOk = !!(canvas.getContext('webgl2') || canvas.getContext('webgl')); } catch (e) {}
+
+		if (!glOk) {
+			const img = document.createElement('img');
+			img.src = '/preview.png'; img.alt = 'Sprig device';
+			img.style.cssText = 'position:absolute;inset:8%;width:84%;height:84%;object-fit:contain;z-index:2';
+			stage.appendChild(img);
+		} else {
+			const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
+			renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+			renderer.outputColorSpace = THREE.SRGBColorSpace;
+			renderer.toneMapping = THREE.ACESFilmicToneMapping;
+			renderer.toneMappingExposure = 1.1;
+			renderer.setClearColor(0x0a0a16, 1); // opaque navy spotlight backdrop
+
+			const scene = new THREE.Scene();
+			const pmrem = new THREE.PMREMGenerator(renderer);
+			scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+
+			const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
+			const pivot = new THREE.Group();
+			scene.add(pivot);
+
+			scene.add(new THREE.AmbientLight(0xbfe8ff, 0.35));
+			const keyLight = new THREE.DirectionalLight(0x9affc8, 1.6); // green key
+			keyLight.position.set(3, 3, 4); scene.add(keyLight);
+			const rimLight = new THREE.DirectionalLight(0xffd36a, 1.2); // gold rim
+			rimLight.position.set(-3, 1, -2); scene.add(rimLight);
+			scene.add(new THREE.HemisphereLight(0x8fffd0, 0x101024, 0.4));
+
+			function sizeRenderer() {
+				const r = stage.getBoundingClientRect();
+				renderer.setSize(r.width, r.height, false);
+				camera.aspect = (r.width / r.height) || 1;
+				camera.updateProjectionMatrix();
+			}
+			sizeRenderer();
+			window.addEventListener('resize', sizeRenderer);
+
+			const dracoLoader = new DRACOLoader().setDecoderPath('/draco/');
+			const loader = new GLTFLoader().setDRACOLoader(dracoLoader);
+
+			let ready = false;
+			loader.load('/sprig.glb', (gltf) => {
+				dracoLoader.dispose();
+				const model = gltf.scene;
+				model.rotation.set(Math.PI / 2, -Math.PI / 2, 0);
+				model.updateMatrixWorld(true);
+				const box = new THREE.Box3().setFromObject(model);
+				const center = box.getCenter(new THREE.Vector3());
+				const size = box.getSize(new THREE.Vector3());
+				model.position.sub(center);
+				pivot.add(model);
+				const maxDim = Math.max(size.x, size.y, size.z);
+				const dist = maxDim / (2 * Math.tan((Math.PI * camera.fov) / 360));
+				camera.position.set(0, 0, dist * 1.5);
+				camera.lookAt(0, 0, 0);
+				pivot.rotation.x = -0.15;
+				ready = true;
+			}, undefined, (err) => console.error('model load failed', err));
+
+			// auto spin when idle, drag to orbit on both axes
+			let yaw = 0, pitch = -0.15, dragging = false, lastX = 0, lastY = 0;
+			stage.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+			window.addEventListener('pointerup', () => { dragging = false; });
+			window.addEventListener('pointermove', (e) => {
+				if (!dragging) return;
+				yaw += (e.clientX - lastX) * 0.01;
+				pitch += (e.clientY - lastY) * 0.01;
+				pitch = Math.max(-1.2, Math.min(1.2, pitch)); // stop short of flipping over
+				lastX = e.clientX; lastY = e.clientY;
+			});
+
+			function animate() {
+				requestAnimationFrame(animate);
+				if (ready && !dragging) yaw += 0.006;
+				pivot.rotation.y = yaw;
+				pivot.rotation.x = pitch;
+				renderer.render(scene, camera);
+			}
+			animate();
+		}
+	</script>
+</body>
+</html>
